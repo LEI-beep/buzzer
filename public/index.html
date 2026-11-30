@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Order Buzzer</title>
+<style>
+  body{font-family:system-ui,sans-serif;margin:0;min-height:100vh;display:grid;place-items:center;background:#fafaf7;color:#222;text-align:center;padding:16px;box-sizing:border-box}
+  .card{max-width:360px;width:100%}
+  input{font-size:2rem;width:100%;text-align:center;padding:12px;border:2px solid #ccc;border-radius:12px;box-sizing:border-box}
+  button{font-size:1.1rem;margin-top:12px;padding:12px 24px;border:0;border-radius:12px;background:#d9480f;color:#fff;cursor:pointer}
+  .big{font-size:5rem;font-weight:700;margin:8px 0}
+  body.ready{background:#2f9e44;color:#fff;animation:flash 1s infinite}
+  @keyframes flash{50%{background:#51cf66}}
+  a{color:inherit;opacity:.6;font-size:.8rem}
+</style></head><body>
+<div class="card" id="entry">
+  <h1>🍽️ Your order</h1>
+  <p>Enter the number on your receipt. We'll buzz you when it's ready.</p>
+  <input id="num" type="number" inputmode="numeric" placeholder="e.g. 12">
+  <button id="go">Watch my order</button>
+  <p><a href="/staff.html">Staff page</a></p>
+</div>
+<div class="card" id="watch" hidden>
+  <div>Order</div><div class="big" id="n"></div>
+  <h2 id="msg">Preparing…</h2>
+  <button id="stop">Stop</button>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+let timer, num, audio, buzzed = false;
+
+function beep() {
+  try {
+    audio ??= new (window.AudioContext || window.webkitAudioContext)();
+    const o = audio.createOscillator(), g = audio.createGain();
+    o.connect(g); g.connect(audio.destination); o.frequency.value = 880; g.gain.value = .3;
+    o.start(); o.stop(audio.currentTime + .4);
+  } catch {}
+  navigator.vibrate?.([400, 200, 400, 200, 400]);
+}
+
+async function poll() {
+  try {
+    const r = await fetch("/api/orders?number=" + num);
+    const o = await r.json();
+    if (!o) { $("msg").textContent = "Order not found"; return; }
+    if (o.status === "ready") {
+      $("msg").textContent = "READY! Please pick up 🎉";
+      document.body.classList.add("ready");
+      beep(); buzzed = true;
+    } else if (o.status === "picked_up") {
+      $("msg").textContent = "Picked up. Enjoy! 😊";
+      document.body.classList.remove("ready"); clearInterval(timer);
+    } else {
+      $("msg").textContent = "Preparing…";
+      document.body.classList.remove("ready"); buzzed = false;
+    }
+  } catch { $("msg").textContent = "Connection issue, retrying…"; }
+}
+
+function start(n) {
+  num = n; localStorage.setItem("order", n);
+  $("entry").hidden = true; $("watch").hidden = false; $("n").textContent = "#" + n;
+  poll(); clearInterval(timer); timer = setInterval(poll, 3000);
+}
+$("go").onclick = () => { audio ??= new (window.AudioContext || window.webkitAudioContext)(); if ($("num").value) start($("num").value); };
+$("stop").onclick = () => { clearInterval(timer); localStorage.removeItem("order"); document.body.classList.remove("ready"); $("watch").hidden = true; $("entry").hidden = false; };
+const saved = localStorage.getItem("order"); if (saved) start(saved);
+</script></body></html>

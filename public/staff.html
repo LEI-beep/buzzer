@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Staff – Order Buzzer</title>
+<style>
+  body{font-family:system-ui,sans-serif;margin:0;padding:16px;background:#fafaf7;color:#222}
+  h1{margin-top:0} form{display:flex;gap:8px;margin-bottom:16px}
+  input{flex:1;font-size:1rem;padding:10px;border:2px solid #ccc;border-radius:10px}
+  button{font-size:1rem;padding:10px 14px;border:0;border-radius:10px;background:#d9480f;color:#fff;cursor:pointer}
+  button.alt{background:#2f9e44} button.gray{background:#868e96}
+  .cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px}
+  .row{display:flex;align-items:center;gap:8px;background:#fff;border:1px solid #ddd;border-radius:12px;padding:10px;margin-bottom:8px}
+  .row b{font-size:1.6rem;min-width:56px} .row span{flex:1;overflow:hidden;text-overflow:ellipsis}
+  .row.ready{border-color:#2f9e44;background:#ebfbee}
+</style></head><body>
+<h1>👩‍🍳 Staff</h1>
+<form id="f"><input id="name" placeholder="Customer name / note (optional)" maxlength="40"><button>+ New order</button></form>
+<div class="cols">
+  <div><h2>Preparing</h2><div id="waiting"></div></div>
+  <div><h2>Ready</h2><div id="ready"></div></div>
+</div>
+<p><a href="/">Customer page</a></p>
+<script>
+const api = (id, method, body) => fetch("/api/orders" + (id ? "?id=" + id : ""), {
+  method, headers: {"Content-Type": "application/json"}, body: body && JSON.stringify(body) });
+
+function row(o) {
+  const d = document.createElement("div"); d.className = "row " + o.status;
+  const n = document.createElement("b"); n.textContent = "#" + o.number;
+  const s = document.createElement("span"); s.textContent = o.name || "";
+  d.append(n, s);
+  const mk = (label, cls, fn) => { const b = document.createElement("button"); b.textContent = label; b.className = cls; b.onclick = async () => { await fn(); load(); }; d.append(b); };
+  if (o.status === "waiting") mk("Ready 🔔", "alt", () => api(o.id, "PATCH", {status: "ready"}));
+  else mk("Picked up", "gray", () => api(o.id, "PATCH", {status: "picked_up"}));
+  mk("✕", "gray", () => api(o.id, "DELETE"));
+  return d;
+}
+
+async function load() {
+  try {
+    const list = await (await fetch("/api/orders")).json();
+    for (const s of ["waiting", "ready"]) document.getElementById(s).replaceChildren(...list.filter(o => o.status === s).map(row));
+  } catch {}
+}
+document.getElementById("f").onsubmit = async e => {
+  e.preventDefault();
+  const i = document.getElementById("name");
+  await api(null, "POST", {name: i.value}); i.value = ""; load();
+};
+load(); setInterval(load, 3000);
+</script></body></html>
