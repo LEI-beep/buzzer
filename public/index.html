@@ -1,68 +1,170 @@
 <!doctype html>
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Order Buzzer</title>
+<title>Order Receipt</title>
 <style>
-  body{font-family:system-ui,sans-serif;margin:0;min-height:100vh;display:grid;place-items:center;background:#fafaf7;color:#222;text-align:center;padding:16px;box-sizing:border-box}
-  .card{max-width:360px;width:100%}
-  input{font-size:2rem;width:100%;text-align:center;padding:12px;border:2px solid #ccc;border-radius:12px;box-sizing:border-box}
-  button{font-size:1.1rem;margin-top:12px;padding:12px 24px;border:0;border-radius:12px;background:#d9480f;color:#fff;cursor:pointer}
-  .big{font-size:5rem;font-weight:700;margin:8px 0}
-  body.ready{background:#2f9e44;color:#fff;animation:flash 1s infinite}
-  @keyframes flash{50%{background:#51cf66}}
-  a{color:inherit;opacity:.6;font-size:.8rem}
+  *{box-sizing:border-box}
+  body{margin:0;min-height:100vh;display:grid;place-items:center;background:#d8d2c4;font-family:"Courier New",ui-monospace,monospace;color:#222;padding:24px 12px}
+  #stage{position:relative;z-index:2;width:min(340px,92vw);filter:drop-shadow(0 6px 10px rgba(0,0,0,.3))}
+  .paper{width:100%;background:#fffdf5;padding:22px 20px 34px;
+    -webkit-mask:conic-gradient(from -45deg at bottom,#0000,#000 1deg 89deg,#0000 90deg) 50%/16px 100%;
+    mask:conic-gradient(from -45deg at bottom,#0000,#000 1deg 89deg,#0000 90deg) 50%/16px 100%}
+  .center{text-align:center}.bold{font-weight:700}.small{font-size:.75rem;letter-spacing:.08em}
+  .row{display:flex;justify-content:space-between;font-size:.85rem}
+  hr{border:0;border-top:2px dashed #999;margin:12px 0}
+  input{width:100%;font:700 2.4rem "Courier New",monospace;text-align:center;border:0;border-bottom:2px dotted #666;background:transparent;margin:10px 0;padding:6px}
+  input:focus{outline:0;border-bottom-color:#d9480f}
+  button{font:700 1rem "Courier New",monospace;width:100%;padding:12px;border:2px solid #222;background:#222;color:#fffdf5;cursor:pointer;letter-spacing:.1em}
+  button.link{border:0;background:none;color:#666;text-decoration:underline;font-size:.75rem;padding:8px;letter-spacing:0}
+  .big{font-size:4.5rem;font-weight:700;text-align:center;line-height:1.1;margin:6px 0}
+  .status{font-size:1.2rem;font-weight:700;text-align:center;margin-top:4px}
+  .dots::after{content:"";animation:d 1.2s steps(1) infinite}
+  @keyframes d{0%{content:""}25%{content:"."}50%{content:".."}75%{content:"..."}}
+  .barcode{height:42px;margin:14px 0 6px;background:repeating-linear-gradient(90deg,#222 0 2px,transparent 2px 4px,#222 4px 5px,transparent 5px 9px,#222 9px 12px,transparent 12px 14px)}
+  .print{animation:print 1.2s steps(26) both}
+  @keyframes print{from{clip-path:inset(0 0 100% 0)}to{clip-path:inset(0)}}
+  .half{position:absolute;margin:0;pointer-events:none}
+  .half.top{transform-origin:left bottom;animation:tt 1s ease-in forwards}
+  .half.bot{transform-origin:right top;animation:tb 1s ease-in forwards}
+  @keyframes tt{0%{transform:none}20%{transform:translate(-6px,-4px) rotate(-1.5deg)}100%{transform:translate(-130px,-70px) rotate(-18deg);opacity:0}}
+  @keyframes tb{0%{transform:none}20%{transform:translate(6px,4px) rotate(1.5deg)}100%{transform:translate(130px,420px) rotate(16deg);opacity:0}}
+  #ready{position:fixed;inset:0;z-index:1;background:#2f9e44;color:#fff;display:grid;place-content:center;text-align:center;padding:24px;opacity:0;pointer-events:none;transition:opacity .8s}
+  #ready.on{opacity:1;pointer-events:auto}
+  #ready h1{margin:8px 0}
+  #ready button{background:#fff;color:#2f9e44;border-color:#fff;margin-top:16px;padding:14px 28px;width:auto;border-radius:10px}
+  .bell{font-size:6rem;display:inline-block;transform-origin:50% 10%}
+  .ring .bell{animation:shake .45s infinite}
+  @keyframes shake{0%,100%{transform:rotate(0)}25%{transform:rotate(18deg)}75%{transform:rotate(-18deg)}}
+  .staff{position:fixed;bottom:8px;right:12px;font-size:.7rem;color:#8a8473;z-index:3}
 </style></head><body>
-<div class="card" id="entry">
-  <h1>🍽️ Your order</h1>
-  <p>Enter the number on your receipt. We'll buzz you when it's ready.</p>
-  <input id="num" type="number" inputmode="numeric" placeholder="e.g. 12">
-  <button id="go">Watch my order</button>
-  <p><a href="/staff.html">Staff page</a></p>
+<div id="stage">
+  <div class="paper" id="paper">
+    <div class="center bold" id="shop"></div>
+    <div class="center small">PICK-UP RECEIPT</div>
+    <hr>
+    <div class="row"><span id="date"></span><span id="time"></span></div>
+    <hr>
+    <div class="center small">ORDER NO.</div>
+    <div id="entry">
+      <input id="num" type="number" inputmode="numeric" placeholder="__">
+      <button id="go">START WATCHING</button>
+    </div>
+    <div id="watch" hidden>
+      <div class="big" id="n"></div>
+      <hr>
+      <div class="center small">STATUS</div>
+      <div class="status" id="msg"></div>
+      <button class="link" id="leave">Not my order? Change</button>
+    </div>
+    <hr>
+    <div class="center small" id="note">Enter the number printed on your receipt. We'll buzz you when it's ready.</div>
+    <div class="barcode"></div>
+    <div class="center small">*** THANK YOU ***</div>
+  </div>
 </div>
-<div class="card" id="watch" hidden>
-  <div>Order</div><div class="big" id="n"></div>
-  <h2 id="msg">Preparing…</h2>
-  <button id="stop">Stop</button>
+<div id="ready">
+  <div><span class="bell">🔔</span></div>
+  <h1>ORDER <span id="rn"></span> IS READY!</h1>
+  <p>Please pick it up at the counter.</p>
+  <div><button id="ok">GOT IT</button></div>
 </div>
+<a class="staff" href="/staff.html">Staff</a>
 <script>
+const RESTAURANT = "YOUR RESTAURANT"; // <- change to your restaurant's name
 const $ = id => document.getElementById(id);
-let timer, num, audio, buzzed = false;
+let timer, ringTimer, num, ac, torn = false;
 
-function beep() {
+$("shop").textContent = "★ " + RESTAURANT.toUpperCase() + " ★";
+const now = new Date();
+$("date").textContent = now.toLocaleDateString();
+$("time").textContent = now.toLocaleTimeString([], {hour: "2-digit", minute: "2-digit"});
+
+const ctx = () => { ac ??= new (window.AudioContext || window.webkitAudioContext)(); ac.resume?.(); return ac; };
+document.addEventListener("pointerdown", () => { try { ctx(); } catch {} });
+
+function tone(f, t, d) {
+  const c = ctx(), o = c.createOscillator(), g = c.createGain(), s = c.currentTime + t;
+  o.frequency.value = f; o.connect(g); g.connect(c.destination);
+  g.gain.setValueAtTime(.3, s); g.gain.exponentialRampToValueAtTime(.001, s + d);
+  o.start(s); o.stop(s + d);
+}
+function ring() {
+  try { [0, .3, .6].forEach((t, i) => tone(i % 2 ? 1175 : 880, t, .25)); } catch {}
+  navigator.vibrate?.([300, 150, 300, 150, 300]);
+}
+function rip() { // paper tearing sound
   try {
-    audio ??= new (window.AudioContext || window.webkitAudioContext)();
-    const o = audio.createOscillator(), g = audio.createGain();
-    o.connect(g); g.connect(audio.destination); o.frequency.value = 880; g.gain.value = .3;
-    o.start(); o.stop(audio.currentTime + .4);
+    const c = ctx(), len = c.sampleRate * .35, b = c.createBuffer(1, len, c.sampleRate), d = b.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len);
+    const s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain();
+    f.type = "highpass"; f.frequency.value = 1500; g.gain.value = .4;
+    s.buffer = b; s.connect(f); f.connect(g); g.connect(c.destination); s.start();
   } catch {}
-  navigator.vibrate?.([400, 200, 400, 200, 400]);
+}
+
+// jagged tear line across the middle of the receipt
+const zig = Array.from({length: 21}, (_, i) => [i * 5, i % 2 ? 46 : 54]);
+const P = a => a.map(([x, y]) => x + "% " + y + "%").join(",");
+const TOP = "polygon(0 0,100% 0," + P([...zig].reverse()) + ")";
+const BOT = "polygon(" + P(zig) + ",100% 100%,0 100%)";
+
+function startRinging() {
+  $("rn").textContent = "#" + num;
+  $("ready").classList.add("ring");
+  ring(); clearInterval(ringTimer); ringTimer = setInterval(ring, 2500);
+}
+
+function tear() {
+  $("ready").classList.add("on");
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) { startRinging(); return; }
+  const p = $("paper"), st = $("stage");
+  const mk = (cls, poly) => {
+    const e = p.cloneNode(true);
+    e.removeAttribute("id"); e.querySelectorAll("[id]").forEach(x => x.removeAttribute("id"));
+    e.classList.remove("print"); e.classList.add("half", cls);
+    Object.assign(e.style, {left: p.offsetLeft + "px", top: p.offsetTop + "px", width: p.offsetWidth + "px", height: p.offsetHeight + "px", clipPath: poly, webkitClipPath: poly});
+    return e;
+  };
+  st.append(mk("top", TOP), mk("bot", BOT));
+  p.style.visibility = "hidden";
+  rip();
+  setTimeout(startRinging, 1000); // ring AFTER the tear
+}
+
+function reset() {
+  torn = false; clearInterval(ringTimer);
+  $("ready").classList.remove("on", "ring");
+  document.querySelectorAll(".half").forEach(e => e.remove());
+  $("paper").style.visibility = "";
+}
+
+function msg(t, dots) {
+  const m = $("msg"); m.textContent = t;
+  if (dots) { const s = document.createElement("span"); s.className = "dots"; m.append(s); }
 }
 
 async function poll() {
   try {
-    const r = await fetch("/api/orders?number=" + num);
-    const o = await r.json();
-    if (!o) { $("msg").textContent = "Order not found"; return; }
-    if (o.status === "ready") {
-      $("msg").textContent = "READY! Please pick up 🎉";
-      document.body.classList.add("ready");
-      beep(); buzzed = true;
-    } else if (o.status === "picked_up") {
-      $("msg").textContent = "Picked up. Enjoy! 😊";
-      document.body.classList.remove("ready"); clearInterval(timer);
-    } else {
-      $("msg").textContent = "Preparing…";
-      document.body.classList.remove("ready"); buzzed = false;
-    }
-  } catch { $("msg").textContent = "Connection issue, retrying…"; }
+    const o = await (await fetch("/api/orders?number=" + num)).json();
+    if (!o) { msg("ORDER NOT FOUND"); return; }
+    if (o.status === "ready") { if (!torn) { torn = true; tear(); } }
+    else if (o.status === "picked_up") { reset(); msg("PICKED UP. ENJOY!"); clearInterval(timer); }
+    else { if (torn) reset(); msg("PREPARING", true); }
+  } catch { msg("CONNECTION ISSUE, RETRYING"); }
 }
 
 function start(n) {
   num = n; localStorage.setItem("order", n);
   $("entry").hidden = true; $("watch").hidden = false; $("n").textContent = "#" + n;
+  $("note").textContent = "Keep this page open. We'll buzz you when it's ready!";
+  $("paper").classList.add("print"); msg("PREPARING", true);
   poll(); clearInterval(timer); timer = setInterval(poll, 3000);
 }
-$("go").onclick = () => { audio ??= new (window.AudioContext || window.webkitAudioContext)(); if ($("num").value) start($("num").value); };
-$("stop").onclick = () => { clearInterval(timer); localStorage.removeItem("order"); document.body.classList.remove("ready"); $("watch").hidden = true; $("entry").hidden = false; };
+function leave() { clearInterval(timer); clearInterval(ringTimer); localStorage.removeItem("order"); location.reload(); }
+
+$("paper").addEventListener("animationend", e => { if (e.animationName === "print") e.target.classList.remove("print"); });
+$("go").onclick = () => { try { ctx(); } catch {} if ($("num").value) start($("num").value); };
+$("leave").onclick = leave;
+$("ok").onclick = leave;
 const saved = localStorage.getItem("order"); if (saved) start(saved);
 </script></body></html>
