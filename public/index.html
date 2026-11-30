@@ -20,6 +20,7 @@
   .status{font-size:1.2rem;font-weight:700;text-align:center;margin-top:4px}
   .dots::after{content:"";animation:d 1.2s steps(1) infinite}
   @keyframes d{0%{content:""}25%{content:"."}50%{content:".."}75%{content:"..."}}
+  #sound.on{background:#2f9e44;border-color:#2f9e44}
   .barcode{height:42px;margin:14px 0 6px;background:repeating-linear-gradient(90deg,#222 0 2px,transparent 2px 4px,#222 4px 5px,transparent 5px 9px,#222 9px 12px,transparent 12px 14px)}
   .print{animation:print 1.2s steps(26) both}
   @keyframes print{from{clip-path:inset(0 0 100% 0)}to{clip-path:inset(0)}}
@@ -45,19 +46,14 @@
     <div class="row"><span id="date"></span><span id="time"></span></div>
     <hr>
     <div class="center small">ORDER NO.</div>
-    <div id="entry">
-      <input id="num" type="number" inputmode="numeric" placeholder="__">
-      <button id="go">START WATCHING</button>
-    </div>
-    <div id="watch" hidden>
-      <div class="big" id="n"></div>
-      <hr>
-      <div class="center small">STATUS</div>
-      <div class="status" id="msg"></div>
-      <button class="link" id="leave">Not my order? Change</button>
-    </div>
+    <div class="big" id="n">#--</div>
     <hr>
-    <div class="center small" id="note">Enter the number printed on your receipt. We'll buzz you when it's ready.</div>
+    <div class="center small">STATUS</div>
+    <div class="status" id="msg"></div>
+    <button class="link" id="again" hidden>Get a new number</button>
+    <hr>
+    <div class="center small" id="note">Keep this page open. We'll buzz you when your order is ready!</div>
+    <button id="sound" style="margin-top:12px">TAP TO ENABLE BUZZER</button>
     <div class="barcode"></div>
     <div class="center small">*** THANK YOU ***</div>
   </div>
@@ -65,14 +61,14 @@
 <div id="ready">
   <div><span class="bell">🔔</span></div>
   <h1>ORDER <span id="rn"></span> IS READY!</h1>
-  <p>Please pick it up at the counter.</p>
+  <p id="rp">Please pick it up at the counter.</p>
   <div><button id="ok">GOT IT</button></div>
 </div>
 <a class="staff" href="/staff.html">Staff</a>
 <script>
 const RESTAURANT = "YOUR RESTAURANT"; // <- change to your restaurant's name
 const $ = id => document.getElementById(id);
-let timer, ringTimer, num, ac, torn = false;
+let timer, ringTimer, oid, num, ac, torn = false, armed = false;
 
 $("shop").textContent = "★ " + RESTAURANT.toUpperCase() + " ★";
 const now = new Date();
@@ -80,7 +76,12 @@ $("date").textContent = now.toLocaleDateString();
 $("time").textContent = now.toLocaleTimeString([], {hour: "2-digit", minute: "2-digit"});
 
 const ctx = () => { ac ??= new (window.AudioContext || window.webkitAudioContext)(); ac.resume?.(); return ac; };
-document.addEventListener("pointerdown", () => { try { ctx(); } catch {} });
+function arm() { // browsers only allow sound/vibration after a tap
+  if (armed) return; armed = true;
+  try { ctx(); navigator.vibrate?.(40); } catch {}
+  $("sound").textContent = "BUZZER ON ✓"; $("sound").classList.add("on");
+}
+document.addEventListener("pointerdown", arm);
 
 function tone(f, t, d) {
   const c = ctx(), o = c.createOscillator(), g = c.createGain(), s = c.currentTime + t;
@@ -136,6 +137,7 @@ function reset() {
   $("ready").classList.remove("on", "ring");
   document.querySelectorAll(".half").forEach(e => e.remove());
   $("paper").style.visibility = "";
+  $("ok").hidden = false; $("rp").textContent = "Please pick it up at the counter.";
 }
 
 function msg(t, dots) {
@@ -143,28 +145,44 @@ function msg(t, dots) {
   if (dots) { const s = document.createElement("span"); s.className = "dots"; m.append(s); }
 }
 
-async function poll() {
-  try {
-    const o = await (await fetch("/api/orders?number=" + num)).json();
-    if (!o) { msg("ORDER NOT FOUND"); return; }
-    if (o.status === "ready") { if (!torn) { torn = true; tear(); } }
-    else if (o.status === "picked_up") { reset(); msg("PICKED UP. ENJOY!"); clearInterval(timer); }
-    else { if (torn) reset(); msg("PREPARING", true); }
-  } catch { msg("CONNECTION ISSUE, RETRYING"); }
+const getOrder = async id => { const r = await fetch("/api/orders?id=" + id); if (!r.ok) throw 0; return r.json(); };
+const createOrder = async () => {
+  const r = await fetch("/api/orders", {method: "POST", headers: {"Content-Type": "application/json"}, body: "{}"});
+  if (!r.ok) throw 0; return r.json();
+};
+
+function apply(o) {
+  if (!o) { reset(); msg("ORDER CANCELLED"); $("again").hidden = false; clearInterval(timer); return; }
+  if (o.status === "ready") { if (!torn) { torn = true; tear(); } }
+  else if (o.status === "picked_up") { reset(); msg("PICKED UP. ENJOY!"); $("again").hidden = false; clearInterval(timer); }
+  else { if (torn) reset(); msg("PREPARING", true); $("again").hidden = true; }
+}
+async function poll() { try { apply(await getOrder(oid)); } catch { msg("CONNECTION ISSUE, RETRYING"); } }
+
+function begin(o) {
+  oid = o.id; num = o.number; $("n").textContent = "#" + num;
+  $("paper").classList.add("print");
+  apply(o); clearInterval(timer); timer = setInterval(poll, 3000);
 }
 
-function start(n) {
-  num = n; localStorage.setItem("order", n);
-  $("entry").hidden = true; $("watch").hidden = false; $("n").textContent = "#" + n;
-  $("note").textContent = "Keep this page open. We'll buzz you when it's ready!";
-  $("paper").classList.add("print"); msg("PREPARING", true);
-  poll(); clearInterval(timer); timer = setInterval(poll, 3000);
+// Opening the page automatically gets the customer their own order number
+async function init() {
+  msg("GETTING YOUR NUMBER", true);
+  try {
+    let saved = null; try { saved = JSON.parse(localStorage.getItem("order")); } catch {}
+    let o = saved?.id ? await getOrder(saved.id) : null; // refreshing keeps the same number
+    if (!o) o = await createOrder();
+    localStorage.setItem("order", JSON.stringify({id: o.id, number: o.number}));
+    begin(o);
+  } catch { msg("CONNECTION ISSUE, RETRYING"); setTimeout(init, 3000); }
 }
-function leave() { clearInterval(timer); clearInterval(ringTimer); localStorage.removeItem("order"); location.reload(); }
 
 $("paper").addEventListener("animationend", e => { if (e.animationName === "print") e.target.classList.remove("print"); });
-$("go").onclick = () => { try { ctx(); } catch {} if ($("num").value) start($("num").value); };
-$("leave").onclick = leave;
-$("ok").onclick = leave;
-const saved = localStorage.getItem("order"); if (saved) start(saved);
+$("sound").onclick = arm;
+$("again").onclick = () => { localStorage.removeItem("order"); location.reload(); };
+$("ok").onclick = () => { // stop ringing, keep waiting for pickup
+  clearInterval(ringTimer); $("ready").classList.remove("ring");
+  $("ok").hidden = true; $("rp").textContent = "Show this screen at the counter.";
+};
+init();
 </script></body></html>

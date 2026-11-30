@@ -80,7 +80,7 @@ function card(o) {
   c.append(el("div", "num", "#" + o.number));
   const info = el("div");
   info.append(
-    el("div", "who", o.name || "No name"),
+    el("div", "who", o.name || "Customer"),
     el("div", "meta" + (o.status === "waiting" && mins(o) >= 15 ? " late" : ""), "Ordered " + ago(o))
   );
   c.append(info);
