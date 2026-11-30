@@ -20,6 +20,10 @@ export default async function handler(req, res) {
     const { id, number } = req.query;
 
     if (req.method === "GET") {
+      if (id) {
+        const rows = await sql`SELECT id, number, name, status FROM orders WHERE id = ${Number(id)}`;
+        return res.status(200).json(rows[0] || null);
+      }
       if (number) {
         const rows = await sql`SELECT id, number, name, status FROM orders
           WHERE number = ${Number(number)} AND created_at > now() - interval '12 hours'
